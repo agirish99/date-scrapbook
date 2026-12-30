@@ -163,7 +163,7 @@
       field("Address", "address", w.address || "", { opt: 1, attr: 'maxlength="160"' }) + '<p class="small finding" role="status"></p>' +
       '<div class="two">' + field("Suburb or area", "where", w.where || "", { opt: 1, attr: 'maxlength="60"' }) + field("Why it looked good", "note", w.note || "", { opt: 1, attr: 'maxlength="160"' }) + "</div>" +
       field("Link to the video", "link", w.link || "", { opt: 1, type: "url", attr: 'inputmode="url" placeholder="Paste from TikTok, Instagram or anywhere"' }) +
-      (isNew ? '<details class="cap"' + (info && !info.caption ? " open" : "") + '><summary>Fill this in from a caption</summary><textarea rows="4" aria-label="Caption" placeholder="Paste the caption here"></textarea><button type="button" class="plain" data-readcap>Read it</button></details>' : "") +
+      (isNew ? '<details class="cap"' + (info && (!info.caption || info.failed) ? " open" : "") + '><summary>Fill this in from a caption</summary><textarea rows="4" aria-label="Caption" placeholder="Paste the caption here">' + esc(info && info.failed ? info.caption : "") + '</textarea><button type="button" class="plain" data-readcap>' + (info && info.failed ? "Try the AI again" : "Read it") + '</button></details>' : "") +
       finder(isNew ? keep(ME) : w.by) + (isNew ? "" : '<label class="tick"><input type="checkbox" name="done"' + (w.done ? " checked" : "") + "> We've done this one</label>") + OSM +
       bottom("Save", isNew ? "" : '<button type="button" class="plain danger" data-del>Delete</button>'), "find");
     var el = function (n) { return box.querySelector("[name=" + n + "]"); }, me = box.querySelector("form");
@@ -182,6 +182,7 @@
     var rc = box.querySelector("[data-readcap]");
     if (rc) rc.onclick = function () {
       var t = box.querySelector(".cap textarea").value.trim(); if (!t) return box.querySelector(".cap textarea").focus();
+      if (info && t === String(info.caption || "").trim()) { info.link = safeLink(val("link")) || info.link; return readPost(info); }
       var i = R.unpack(t); if (!i.caption) i.caption = t.slice(0, 5000);
       i.link = safeLink(val("link")); readPost(i);
     };
@@ -240,11 +241,13 @@
   async function readPost(info) {
     if (!keep(AIKEY)) return askAI(info);
     open("Reading the post", '<p class="reading" role="status">Finding the places in this post</p>' + (info.caption ? '<blockquote class="quote">' + esc(info.caption.length > 260 ? info.caption.slice(0, 260) + "…" : info.caption) + "</blockquote>" : "") + '<div class="row"><button type="button" class="plain" data-self>Type it in myself</button></div>', "find reading-now");
-    dirty = true;
-    var me = box.querySelector("form"); me.onsubmit = function (ev) { ev.preventDefault(); };
-    box.querySelector("[data-self]").onclick = function () { findForm({ link: info.link }, "", info); };
+    dirty = true; info.failed = false;
+    var me = box.querySelector("form"), job = info.job || R.read(keep(AIKEY), info, B.data().sections), own = function () { return Object.assign(R.guess(info, B.data().sections), { link: info.link }); };
+    info.job = null; me.onsubmit = function (ev) { ev.preventDefault(); };
+    box.querySelector("[data-self]").onclick = function () { findForm(own(), "", info); };
+    var slow = setTimeout(function () { var l = me.isConnected && me.querySelector(".reading"); if (l) l.textContent = "Google's AI is slow, so trying another one"; }, 4500);
     try {
-      var list = await R.read(keep(AIKEY), info, B.data().sections);
+      var list = await job;
       if (!me.isConnected || !box.open) return;
       list = list.filter(function (w, i) { return w.place || i === 0; });
       if (list.length > 1) return manyForm(list, info);
@@ -252,10 +255,11 @@
       findForm(w, w.place ? "Filled in from the caption. Check it before you save." : "The post doesn't say what this place is called. Add a name if you know it.", info);
     } catch (e) {
       if (!me.isConnected || !box.open) return;
-      if (e.kind === "key") return askAI(info, e.message + " It may have been deleted.");
+      if (e.kind === "key") return askAI(info, e.message);
       if (!e.kind) console.error(e);
-      findForm({ link: info.link, place: info.place && info.place.address && !/^(melbourne|sydney)$/i.test(info.place.name) ? info.place.name : "", address: info.place && info.place.address || "" }, (e.kind ? e.message : "Couldn't read this post.") + " You can still fill it in yourself. The link is saved with it.", info);
-    }
+      var g = own(); info.failed = true;
+      findForm(g, (e.kind ? e.message : "Couldn't read this post.") + (g.place || g.address ? " This is what the caption shows, so check it." : " You can fill it in yourself.") + " The link is saved with it.", info);
+    } finally { clearTimeout(slow); }
   }
   function askAI(info, why) {
     open("Let AI fill it in", (why ? '<p class="warn">' + esc(why) + "</p>" : "") + "<p>Google's Gemini can read the caption and fill in the name, section and address for you. It's free and needs a key, once per phone or computer.</p>" +
@@ -263,7 +267,7 @@
       '<input class="vh" name="username" autocomplete="username" value="gemini" tabindex="-1" aria-hidden="true"><label class="f"><span>Gemini key</span><input name="key" type="password" autocomplete="current-password" spellcheck="false"></label>' +
       '<p class="small">It is kept in this browser and sent only to Google. On the free plan, Google can use the captions you send to improve its products, and people there may read them.</p>' + bottom("Use AI", '<button type="button" class="plain" data-self>Type it in myself</button>'), "key");
     box.querySelector("[name=key]").focus();
-    box.querySelector("[data-self]").onclick = function () { findForm({ link: info.link }, "", info); };
+    box.querySelector("[data-self]").onclick = function () { findForm(Object.assign(R.guess(info, B.data().sections), { link: info.link }), "", info); };
     form(async function () {
       var k = val("key"), btn = box.querySelector(".go"); if (!k) return err("Paste the key first.");
       btn.textContent = "Checking"; box.classList.add("busy");
@@ -404,10 +408,12 @@
     if (!text) return;
     history.replaceState(null, "", location.pathname + "#to-try");
     B.update(B.data(), "to-try"); say("Opening the post");
+    var info = R.unpack(page);
+    if (info.caption && keep(AIKEY) && !(box.open && dirty)) { info.job = R.read(keep(AIKEY), info, B.data().sections); info.job.catch(function () {}); }   /* starts while the list refreshes */
     await Promise.race([refresh(), new Promise(function (ok) { setTimeout(ok, 3000); })]);   /* so repeats are noticed */
     toast.className = "";
     if (box.open && dirty) return say("Finish or close what's open, then share the post again.", true);
-    var info = R.unpack(page), link = safeLink(text), was = link && B.data().wishlist.filter(function (w) { return w.link && (w.link === link || w.link === info.link); });
+    var link = safeLink(text), was = link && B.data().wishlist.filter(function (w) { return w.link && (w.link === link || w.link === info.link); });
     info.link = info.link || link;
     if (was && was.length && !confirm("You've already saved " + was.map(function (w) { return w.place; }).join(", ") + " from this post. Add it again?")) return;
     if (info.caption) readPost(info);

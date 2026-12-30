@@ -55,7 +55,10 @@ In the Shortcuts app make a shortcut called **Date book**, turn on **Show in Sha
 
 1. **Get URLs from Input**, using Shortcut Input
 2. **Get Item from List**, First Item
-3. **Get Contents of URL**, using Item from List
+3. **Get Contents of URL**, using Item from List. Open its options, add a header called `User-Agent`, and give it this value:
+   ```
+   Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1
+   ```
 4. **Set Name** to `page.txt`, with **Don't Include File Extension** on
 5. **Get Text from Input**
 6. **Match Text**, with this pattern:
