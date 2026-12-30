@@ -1,78 +1,77 @@
 # Our date book
 
-A scrapbook website for the places we've been. Open `index.html` to read it. There is nothing to install.
+A scrapbook of places we've been, and a list of places we want to go.
 
-## Add a new page
+**https://agirish99.github.io/date-scrapbook/**
 
-1. **Get the photos ready.** Open `add-photos.html` in your browser and drop your photos in. It makes smaller copies with the location removed. Save them into the `images` folder. (iPhone HEIC photos need Safari.)
-2. **Open `entries.js`** in any text editor. It is the only file you need to change.
-3. **Copy a whole entry**, from its `{` to its `},`, and paste it below the last one in `entries`.
-4. **Change the words** and delete the line `sample: true,`.
-5. **Save, then refresh** the page.
+## Unlock editing (once per phone or computer)
 
-Here is a finished entry. The details are made up, to show the format:
+Anyone can read the scrapbook. Changing it takes a key from GitHub.
 
-```js
-{
-  section: "cafes",
-  layout: "table",
-  date: "2026-01-31",
-  title: "Name of the place",
-  where: "Suburb",
-  caption: "one short handwritten line",
-  story: "A few sentences about the day. About 60 words fits best. Longer stories scroll.",
-  items: [
-    { item: "Matcha latte", note: "would order again" },
-    { item: "Egg sando", note: "gone in a minute" }
-  ],
-  ratings: [4, 4.5],
-  photos: [
-    { src: "images/first.jpg", alt: "What the photo shows", caption: "a few words" },
-    { src: "images/second.jpg", alt: "What the photo shows", caption: "a few words" }
-  ],
-  sticker: "images/sticker-croissant.webp"
-},
+1. On the website, press **Save an idea** or **Add a page** and fill it in. When you save, it asks for a key.
+2. Follow the link to GitHub, signed in as agirish99.
+3. **Important:** under **Repository access**, change **All repositories** to **Only select repositories**, then pick **date-scrapbook**. Otherwise the key can change everything you have on GitHub.
+4. Check **Contents** says **Read and write**, then press **Generate token**.
+5. Copy the key, go back to the website and paste it. Let your phone or browser save it as a password.
+
+- Make a separate key for each person, with a different name, so you can cancel one without the other. Anoushka's key also has to be made while signed in as agirish99.
+- A key works for a year. After that the website asks for a new one.
+- Safari can forget the key if you don't open the website for about a week. If it was saved as a password, it fills in again.
+- If a phone is lost, delete its key at https://github.com/settings/personal-access-tokens
+
+Set up that way, a key can change files in this one repository and nothing else. Treat it like a password.
+
+## Save something from TikTok or Instagram
+
+**The quick way on any phone:** copy the link in the app, open the scrapbook, press **Save an idea**, paste, name it, pick a section.
+
+**Straight from the share button on iPhone** (set up once in the Shortcuts app):
+
+1. Make a new shortcut called **Date book**. In its details, turn on **Show in Share Sheet**, and let it receive **URLs** and **Text**.
+2. Add the action **URL Encode**, using **Shortcut Input**.
+3. Add the action **URL**. Type `https://agirish99.github.io/date-scrapbook/#save=` and put the **URL Encoded Text** variable right after the `=`.
+4. Add the action **Open URLs**.
+
+Then in TikTok or Instagram: share, choose the option that opens the phone's own share menu, and tap **Date book**.
+
+**Straight from the share button on Android:** open the scrapbook in Chrome, choose **Install app** or **Add to Home screen**, then pick **Date book** when you share.
+
+## Use the list
+
+- **To try** shows everything you've saved. Filter it by section.
+- **Draw one** picks for you.
+- **We went! Make a page** turns an idea into a scrapbook page and ticks it off.
+- The opening page shows a different untried idea each time you open the book.
+
+## Change things
+
+- **A page:** press **Edit this page** on it.
+- **Names, title, or clearing the samples:** press **Edit names and title** on the first page.
+
+A saved change shows straight away for you. Others see it within a few minutes. Every save is kept in the repository's history, so mistakes can be undone.
+
+## Edit the files by hand
+
+The website saves to GitHub, not to your computer, so **always run `git pull` first**:
+
+```
+cd ~/Projects/date-scrapbook
+git pull
 ```
 
-| Line | What to put |
-|---|---|
-| `section` | `activities`, `restaurants`, `cafes` or `bars`. This picks the tab. |
-| `layout` | How the page looks. See below. |
-| `date` | Year-month-day, like `2026-01-31`. |
-| `items` | What you ate, drank or did. Three fits best. |
-| `ratings` | Out of 5, in the same order as `people` at the top. Halves are fine. |
-| `alt` | One plain sentence saying what the photo shows, for anyone who can't see it. |
-| `sticker` | Optional. `sticker-croissant`, `sticker-noodles`, `sticker-smile`, `sticker-drink`, `sticker-book`, `sticker-roll` or `sticker-eggs`. |
+Then edit, and run `git add .`, `git commit -m "What changed"` and `git push`.
 
-### Layouts
-
-| Name | Photos | Looks like |
-|---|---|---|
-| `table` | 3 | A big torn photo, a round one and a taped print |
-| `feast` | 2 | One wide photo across the top, details on the right |
-| `night` | 2 | Dark pages with prints |
-| `route` | 3 | A dotted trail, a torn photo and a stamp |
-
-## Other things you can change in `entries.js`
-
-- **Names and title:** `people` and `title`, at the top.
-- **Places to go:** add a line to `wishlist`. Write `done: true` to tick one off.
-- **Tabs:** add a line to `sections` to add a tab.
-
-## If the page goes blank
-
-Something small is usually missing in `entries.js`: a comma between entries, or a quote mark. Undo your last change and try again. If your words contain a double quote, write it as `\"`.
+Everything written in the book is in `entries.js`. To add a tab, copy a line in `sections` and give it a new `id`. `add-photos.html` shrinks photos and removes their location. The website does this for you when you add photos there.
 
 ## Privacy
 
-This website is public. Anyone with the link can see it, and anyone can read the files in the repository. Search engines are asked not to list it, but that is a request, not a lock. Keep home addresses and anything private out of it.
+The website and this repository are public. Anyone with the link can see your pages, ideas and photos. Search engines are asked not to list it, but that is a request, not a lock. Deleted pages and photos disappear from the website but stay in the repository's history.
 
-Put original photos in the `photos` folder. It is listed in `.gitignore`, so git leaves it out. That only works with git: if you upload through the GitHub website, do not upload that folder yourself.
+Keep home addresses, bookings and anything private out of it.
 
 ## Credits
-
-Everything is stored in this folder. The site has no tracking and loads nothing from other websites.
 
 - Fonts: Dela Gothic One, Yusei Magic and Zen Kaku Gothic New, under the SIL Open Font License. Licences are in `fonts`.
 - Sample photos: Start Bootstrap and Tabler (MIT-licensed projects). Food stickers are cut out of photos from those two and from Public Domain Recipes.
 - The table, cup, bowl, camera, tape and pen were made for this site.
+- No tracking. The website contacts GitHub to load and save, and TikTok only when you paste a TikTok link, to fetch its caption.

@@ -5,6 +5,21 @@
   var PW = 624, PH = 800, STRIPS = 12, calm = matchMedia("(prefers-reduced-motion: reduce)");
   var at = 0, bookMode = true, running = null, seen = {}, spreads = [];
 
+  /* Photos saved a moment ago are not on the website yet, so they are shown from memory */
+  var fresh = {};
+  function src(path) { return esc(fresh[path] || path || ""); }
+
+  /* Every page and idea carries an id, so two people can edit at the same time */
+  function hash(t) { for (var h = 5381, i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return h.toString(36); }
+  function tidy(d) {
+    var used = {};
+    d.entries = d.entries || []; d.wishlist = d.wishlist || []; d.people = d.people || [];
+    d.entries.forEach(function (e) { e.id = give(e.id || "p" + hash([e.section, e.title, e.date].join("|"))); });
+    d.wishlist.forEach(function (w) { w.id = give(w.id || "f" + hash([w.section, w.place, w.link].join("|"))); });
+    function give(id) { var n = id, k = 2; while (used[n]) n = id + "-" + k++; used[n] = 1; return n; }
+    return d;
+  }
+
   /* ---------- small helpers ---------- */
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
   function pos(x, y, w, r, h) { return 'style="--x:' + x + "px;--y:" + y + "px;--w:" + w + "px;--r:" + (r || 0) + "deg" + (h ? ";--h:" + h + "px" : "") + '"'; }
@@ -29,15 +44,15 @@
   /* ---------- pieces that go on a page ---------- */
   function photo(p, kind, e, place, seed, cls) {
     if (!p) return "";
-    var img = '<img src="' + esc(p.src) + '" alt="' + esc(p.alt) + '" draggable="false"', inner;
+    var img = '<img src="' + src(p.src) + '" alt="' + esc(p.alt) + '" draggable="false"', inner;
     if (kind === "torn" || kind === "bleed") inner = '<span class="fibre" style="' + tear(seed, 0, .9, kind === "bleed" ? "b" : "trbl") + '">' + img + ' style="' + tear(seed + 8, 1.1, 1.3, kind === "bleed" ? "b" : "trbl") + '"></span>';
     else inner = img + ">" + (kind === "print" && p.caption ? '<span class="cap">' + esc(p.caption) + "</span>" : "");
-    return '<button type="button" class="at photo ' + kind + " " + (cls || "") + '" ' + place + ' data-src="' + esc(p.src) + '" data-alt="' + esc(p.alt) + '" data-cap="' + esc(p.caption) +
-      '" data-from="' + esc(e.title + ", " + e.where) + '" data-date="' + esc(prettyDate(e.date)) + '" aria-haspopup="dialog"><span class="lift">' + inner + "</span></button>";
+    return '<button type="button" class="at photo ' + kind + " " + (cls || "") + '" ' + place + ' data-src="' + src(p.src) + '" data-alt="' + esc(p.alt) + '" data-cap="' + esc(p.caption) +
+      '" data-from="' + esc([e.title, e.where].filter(Boolean).join(", ")) + '" data-date="' + esc(e.date || e.sample ? prettyDate(e.date) : "") + '" aria-haspopup="dialog"><span class="lift">' + inner + "</span></button>";
   }
   function link(e, place, cls) {
     var p = (e.photos || [])[0] || {};
-    return '<a class="at photo print ' + (cls || "") + '" ' + place + ' href="#' + e.slug + '"><span class="lift"><img src="' + esc(p.src || section(e.section).sticker) + '" alt="" draggable="false"><span class="cap">' + esc(e.title) + "</span></span></a>";
+    return '<a class="at photo print ' + (cls || "") + '" ' + place + ' href="#' + e.slug + '"><span class="lift"><img src="' + src(p.src || section(e.section).sticker) + '" alt="" draggable="false"><span class="cap">' + esc(e.title) + "</span></span></a>";
   }
   function sticker(src, place, cls) { return src ? '<span class="at stick ' + (cls || "") + '" aria-hidden="true" ' + place + '><img src="' + esc(src) + '" alt="" draggable="false"></span>' : ""; }
   function draw(svg, place, cls) { return '<span class="at stick draw ' + (cls || "") + '" aria-hidden="true" ' + place + ">" + svg + "</span>"; }
@@ -63,8 +78,9 @@
   }
   function half(n) { return esc(String(n).replace(/^0?\.5$/, "½").replace(".5", "½")); }
   function scores(e, place, cls) {
-    if (!(e.ratings || []).length) return "";
+    if (!(e.ratings || []).some(Boolean)) return "";
     return '<section class="at scores ' + (cls || "") + '" ' + place + "><h2>Our rating</h2><dl>" + e.ratings.map(function (n, i) {
+      if (!n) return "";
       for (var s = "", k = 0; k < 5; k++) s += onigiri(n - k);
       return '<div class="p' + i % 2 + '"><dt>' + esc(D.people[i]) + ", " + half(n) + ' out of 5</dt><dd aria-hidden="true">' + s + "</dd></div>";
     }).join("") + "</dl></section>";
@@ -79,7 +95,7 @@
     return '<header class="at head" ' + place + '><h1 class="big"><span class="slant">' + esc(e.title) + '</span></h1><p class="hand">' + esc(e.caption) + "</p></header>";
   }
   function ticket(e, place, cls) {
-    return '<div class="at ticket ' + (cls || "") + '" ' + place + '><p><span class="hand">when</span><b>' + esc(prettyDate(e.date)) + '</b></p><p><span class="hand">where</span><b>' + esc(e.where) + '</b></p><i class="bars" aria-hidden="true"></i></div>';
+    return '<div class="at ticket ' + (cls || "") + '" ' + place + '><p>' + (e.date || e.sample || !e.where ? '<span class="hand">when</span><b>' + esc(prettyDate(e.date)) + "</b>" : "") + "</p><p>" + (e.where ? '<span class="hand">where</span><b>' + esc(e.where) + "</b>" : "") + '</p><i class="bars" aria-hidden="true"></i></div>';
   }
   function story(e, place) { return '<div class="at story" ' + place + "><p>" + esc(e.story).replace(/\n+/g, "</p><p>") + "</p></div>"; }
   function kana(s, place, cls) { return '<div class="at kana ' + (cls || "") + '" ' + place + ' aria-hidden="true" lang="ja"><span>' + esc(s.ja) + "</span></div>"; }
@@ -118,6 +134,54 @@
     }
   };
 
+  /* ---------- things to try ---------- */
+  var KANA_TRY = { ja: "やりたいこと" }, only = "", nudge = Math.random();
+  function waiting() { return D.wishlist.filter(function (w) { return !w.done; }); }
+  function site(link) {
+    var h = "";
+    try { h = new URL(link).hostname.replace(/^(www|m|vm|vt)\./, ""); } catch (e) { return ""; }
+    return /tiktok\.com$/.test(h) ? "TikTok" : /instagram\.com$/.test(h) ? "Instagram" : /(maps|goo\.gl|google)/.test(h) ? "Google Maps" : h;
+  }
+  function ago(d) {
+    var m = /^(\d{4})-(\d\d?)-(\d\d?)$/.exec(d || ""); if (!m) return "";
+    var n = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(+m[1], m[2] - 1, +m[3])) / 864e5);
+    return n < 1 ? "today" : n === 1 ? "yesterday" : n < 14 ? n + " days ago" : n < 60 ? Math.round(n / 7) + " weeks ago" : n < 700 ? Math.round(n / 30.4) + " months ago" : Math.round(n / 365) + " years ago";
+  }
+  /* The opening page brings back a different idea each visit, so none get forgotten */
+  function reminder() {
+    var w = waiting(), one = w[Math.floor(nudge * w.length)];
+    if (!one) return '<p>Seen somewhere good? Save it here so you don\'t forget.</p><button type="button" class="memolink" data-act="find">Save an idea</button>';
+    return "<p>You still haven't tried</p><button type=\"button\" class=\"memopick\" data-find=\"" + esc(one.id) + '">' + esc(one.place) + "</button>" +
+      '<a class="memolink" href="#to-try">' + (w.length === 1 ? "See your one idea" : "See all " + w.length + " ideas") + "</a>";
+  }
+  function findRow(w) {
+    var bits = [w.where, site(w.link) && "from " + site(w.link), w.done ? "done" : w.added && "saved " + ago(w.added), w.by && "by " + w.by].filter(Boolean), s = section(w.section);
+    return '<li class="' + (w.done ? "done" : "") + '" style="--tone:' + s.color + '"><button type="button" data-find="' + esc(w.id) + '"><i class="swatch" aria-hidden="true"></i><span><b>' + esc(w.place) + "</b><small>" +
+      esc(s.tab + (bits.length ? ", " + bits.join(", ") : "")) + "</small>" + (w.note ? '<span class="hand">' + esc(w.note) + "</span>" : "") + "</span></button></li>";
+  }
+  function tryList() {
+    var l = D.wishlist.filter(function (w) { return !only || section(w.section).id === only; });
+    l = l.filter(function (w) { return !w.done; }).reverse().concat(l.filter(function (w) { return w.done; }).reverse());
+    return l.length ? "<ul>" + l.map(findRow).join("") + "</ul>" : '<p class="hand none">' + (only ? "Nothing saved under " + esc(section(only).tab) + " yet." : "Nothing saved yet. Next time something looks good on TikTok or Instagram, save it here.") + "</p>";
+  }
+  function toTry() {
+    var n = waiting().length;
+    return {
+      slug: "to-try", tab: "to-try", name: "To try", look: "try", tone: "#d9480f",
+      left: '<header class="at head" ' + pos(46, 48, 530) + '><h1 class="big"><span class="slant">To try</span></h1><p class="hand">' + (n ? n + (n === 1 ? " idea waiting" : " ideas waiting") : "All caught up") + "</p></header>" +
+        '<div class="at chips" role="group" aria-label="Show" ' + pos(44, 178, 540) + ">" + [{ id: "", tab: "All" }].concat(D.sections).map(function (s) {
+          return '<button type="button" data-only="' + esc(s.id) + '" aria-pressed="' + (only === s.id) + '">' + esc(s.tab) + "</button>";
+        }).join("") + "</div>" + '<div class="at finds" tabindex="0" role="region" aria-label="Ideas" ' + pos(40, 236, 548, 0, 478) + ">" + tryList() + "</div>",
+      right: kana(KANA_TRY, pos(0, 0, 150, 0, 372), "edge") + '<div class="at head draw-head" ' + pos(186, 58, 390) + '><h2 class="big"><span class="slant">Can\'t decide?</span></h2><p class="hand">Shake the box and go where it says.</p></div>' +
+        '<div class="at omikuji" ' + pos(196, 226, 250, 0) + '><div class="box">' + BOX + "</div></div>" +
+        '<button type="button" class="at pill big-pill" ' + pos(206, 616, 230, -1) + ' data-act="draw"' + (n ? "" : " disabled") + ">Draw one</button>" + tape("leaf", 96, 356, 104, -8) + draw(STAR, pos(486, 300, 54, 12), "a") + draw(HEART, pos(502, 520, 38, -10), "b")
+    };
+  }
+  /* A shrine fortune box: shake it and a stick slides out */
+  var BOX = '<svg viewBox="0 0 250 370" role="img" aria-label="A wooden fortune box"><g class="stickout"><path d="M112 40H138V190H112Z" fill="#f4dfb8" stroke="#171445" stroke-width="4"/><path d="M112 40H138V66H112Z" fill="#e2601a" stroke="#171445" stroke-width="4"/></g>' +
+    '<g stroke="#171445" stroke-width="5" stroke-linejoin="round"><path d="M40 116 82 88H168L210 116 168 144H82Z" fill="#b07a4c"/><path d="M106 116 114 106H136L144 116 136 126H114Z" fill="#171445" stroke-width="3"/><path d="M40 116 82 144V350L40 320Z" fill="#8f5c36"/><path d="M82 144H168V350H82Z" fill="#c58d5b"/><path d="M168 144 210 116V320L168 350Z" fill="#7d4935"/></g>' +
+    '<path d="M98 166H152V332H98Z" fill="#fdfbf6" stroke="#171445" stroke-width="3"/><text x="125" y="204" text-anchor="middle" font-family="Dela" font-size="29" fill="#d9480f"><tspan x="125">お</tspan><tspan x="125" dy="33">み</tspan><tspan x="125" dy="33">く</tspan><tspan x="125" dy="33">じ</tspan></text></svg>';
+
   function opening() {
     var newest = D.entries.slice().sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); }).slice(0, 5);
     var spots = [[44, 60, 262, -4], [330, 92, 250, 3], [60, 334, 246, 3], [322, 366, 262, -3], [190, 574, 200, 2]];
@@ -128,24 +192,26 @@
       left: '<h1 class="at big title" ' + pos(48, 54, 540) + ">" + words + '</h1><p class="at hand names" ' + pos(52, 368, 300, -1) + ">" + D.people.map(esc).join(" & ") + "</p>" +
         '<div class="at kana" ' + pos(48, 452, 178, 0, 306) + ' aria-hidden="true" lang="ja"><span>' + esc(D.titleJa) + "</span></div>" + tape("leaf", 34, 438, 110, -36) +
         sticker("images/sticker-croissant.webp", pos(250, 566, 214, -7), "big keep") + draw(PAIR, pos(300, 348, 230, 0), "keep pair") + sticker(cut[1], pos(440, 502, 154, 8)) + draw(HEART, pos(498, 344, 30, 12), "a") + draw(STAR, pos(256, 494, 44, -10), "b"),
-      right: newest.map(function (e, i) { return link(e, pos.apply(null, spots[i]), "half"); }).join("") + tape("check", 126, 42, 104, -8) + tape("leaf", 420, 76, 92, 6) + clip(556, 350, 8) +
-        (newest.length < 5 ? '<p class="at hand memo" ' + pos(214, 618, 330, -2) + ">Pick a photo to turn to its page, or use the tabs on the edge.</p>" : "") + sticker(cut[2], pos(56, 612, 134, -10))
+      right: newest.map(function (e, i) { return link(e, pos.apply(null, spots[i]), "half"); }).join("") + (newest.length ? tape("check", 126, 42, 104, -8) : '<div class="at hand firstpage" ' + pos(110, 170, 400, -2) + '><p>Your first page goes here.</p><button type="button" class="memolink" data-act="page">Add a page</button></div>' + tape("check", 250, 152, 120, -4)) + (newest.length > 1 ? tape("leaf", 420, 76, 92, 6) : "") + (newest.length > 3 ? clip(556, 350, 8) : "") +
+        (newest.length < 5 ? '<div class="at hand memo" ' + pos(206, 588, 340, -2) + ">" + reminder() + "</div>" : "") + sticker(cut[2], pos(56, 612, 134, -10))
     };
   }
   function sectionSpread(s) {
-    var list = D.entries.filter(function (e) { return section(e.section) === s; }).sort(function (a, b) { return String(a.date || "").localeCompare(String(b.date || "")); }), wish = (D.wishlist || []).filter(function (w) { return w.section === s.id; });
+    var list = D.entries.filter(function (e) { return section(e.section) === s; }).sort(function (a, b) { return String(a.date || "").localeCompare(String(b.date || "")); }), wish = D.wishlist.filter(function (w) { return section(w.section) === s; }).sort(function (a, b) { return !!a.done - !!b.done; });
     var spots = list.length > 2 && list.length < 5 ? [[56, 316, 216, -3], [330, 322, 212, 3], [120, 524, 206, 2.5], [356, 532, 208, -2.5]] : [[52, 330, 262, -3], [326, 344, 244, 3]];
     return {
       slug: s.id, tab: s.id, name: s.tab, tone: s.color,
       left: kana(s, pos(0, 0, 176, 0, 292), "edge") + '<header class="at head" ' + pos(204, 66, 390) + '><h1 class="big"><span class="slant">' + esc(s.tab) + '</span></h1><p class="hand">' +
-        (list.length ? list.length + (list.length === 1 ? " page so far" : " pages so far") : "Nothing here yet. Add a page in entries.js.") + "</p></header>" +
+        (list.length ? list.length + (list.length === 1 ? " page so far" : " pages so far") : "No pages here yet") + "</p></header>" +
         list.slice(-spots.length).reverse().map(function (e, i) { return link(e, pos.apply(null, spots[i]), "half"); }).join("") +
         (list.length > 4 ? '<ul class="at index" ' + pos(60, 600, 520, 0, 126) + ">" + list.slice(0, -2).reverse().map(function (e) { return '<li><a href="#' + e.slug + '">' + esc(e.title) + "</a><small>" + esc(prettyDate(e.date)) + "</small></li>"; }).join("") + "</ul>" : "") + (list.length ? tape("check", 130, 314, 100, -5) : "") +
         (list.length < 2 ? sticker(s.sticker, pos(344, 420, 220, 7), "big keep") + draw(STAR, pos(330, 380, 40, -12), "a") : ""),
-      right: '<section class="at pad" ' + pos(62, 62, 490, .8) + "><h2>Want to go</h2>" + (wish.length ? "<ul>" + wish.slice(0, 9).map(function (w) {
-        return '<li class="' + (w.done ? "done" : "") + '"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M5 6 25 5 26 25 4 26Z" fill="none" stroke="#171445" stroke-width="2.2" stroke-linejoin="round"/>' +
-          (w.done ? '<path d="M8 15l6 7L28 3" fill="none" stroke="#c2500f" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>' : "") + "</svg><span>" + esc(w.place) + (w.done ? '<span class="vh"> (done)</span>' : "") + '<small>' + esc(w.where) + "</small></span></li>";
-      }).join("") + "</ul>" : "<p>Add the first one to the wishlist in entries.js.</p>") + "</section>" + clip(500, 34, 6) + draw(HEART, pos(524, 690, 44, 12), "a")
+      right: '<section class="at pad" ' + pos(62, 62, 490, .8) + "><h2>Want to go</h2>" + (wish.length ? "<ul>" + wish.slice(0, 8).map(function (w) {
+        var meta = [w.where, site(w.link) && "from " + site(w.link)].filter(Boolean).join(", ");
+        return '<li class="' + (w.done ? "done" : "") + '"><button type="button" data-find="' + esc(w.id) + '"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M5 6 25 5 26 25 4 26Z" fill="none" stroke="#171445" stroke-width="2.2" stroke-linejoin="round"/>' +
+          (w.done ? '<path d="M8 15l6 7L28 3" fill="none" stroke="#c2500f" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>' : "") + "</svg><span><b>" + esc(w.place) + (w.done ? '<span class="vh"> (done)</span>' : "") + "</b><small>" + esc(meta) + "</small></span></button></li>";
+      }).join("") + "</ul>" : "<p>Nothing on the list yet.</p>") + '<p class="padfoot"><button type="button" class="memolink" data-act="find" data-section="' + s.id + '">Save an idea</button>' +
+        (wish.length > 8 ? '<a class="memolink" href="#to-try">See all ' + wish.length + "</a>" : "") + "</p></section>" + clip(500, 34, 6) + draw(HEART, pos(524, 690, 44, 12), "a")
     };
   }
   function build() {
@@ -155,14 +221,15 @@
       while (used[n]) n = base + "-" + k++;
       used[n] = 1; e.slug = n;
     });
-    spreads = [opening()];
+    spreads = [opening(), toTry()];
     D.sections.forEach(function (s) {
       spreads.push(sectionSpread(s));
       D.entries.filter(function (e) { return section(e.section) === s; }).sort(function (a, b) { return String(a.date || "").localeCompare(String(b.date || "")); }).forEach(function (e) {
         var l = (LAYOUTS[e.layout] || LAYOUTS.table)(e, s);
-        spreads.push({ slug: e.slug, tab: s.id, name: e.title, tone: s.color, look: e.layout, left: l[0], right: l[1] + sampleTag(e) });
+        spreads.push({ slug: e.slug, tab: s.id, name: e.title, tone: s.color, look: e.layout, left: l[0], right: l[1] + sampleTag(e) + '<button type="button" class="editpage" data-act="edit" data-id="' + esc(e.id) + '">Edit this page</button>' });
       });
     });
+    spreads[0].left += '<button type="button" class="editpage" data-act="cover">Edit names and title</button>';
     spreads.forEach(function (s, i) {
       if (i) s.left += '<button type="button" class="corner prev" data-go="' + (i - 1) + '"><span>Back</span></button>';
       if (i < spreads.length - 1) s.right += '<button type="button" class="corner next" data-go="' + (i + 1) + '"><span>Next</span></button>';
@@ -204,7 +271,7 @@
     seen[i] = 1;
   }
   function mark(i) {
-    tabs.querySelectorAll("a").forEach(function (a) { if (a.dataset.tab === spreads[i].tab) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
+    tabs.querySelectorAll("a").forEach(function (a) { if (a.dataset.tab === spreads[i].tab) { a.setAttribute("aria-current", "true"); if (!bookMode) tabs.scrollLeft = a.offsetLeft - tabs.clientWidth / 2 + a.offsetWidth / 2; } else a.removeAttribute("aria-current"); });
     document.title = i ? spreads[i].name + ", " + D.title : D.title;
   }
 
@@ -308,7 +375,7 @@
 
   /* ---------- fitting the screen ---------- */
   function size() {
-    var w = innerWidth, h = innerHeight, tabRoom = 176, s = Math.min((h - (h < 760 ? 36 : 64)) / (PH + 20), (w - 48) / (PW * 2 + tabRoom + 24), 1.3), was = bookMode;
+    var w = root.clientWidth, h = Math.min(root.clientHeight, innerHeight), tabRoom = 176, s = Math.min((h - (h < 760 ? 36 : 64)) / (PH + 20), (w - 48) / (PW * 2 + tabRoom + 24), 1.3), was = bookMode;
     bookMode = w >= 980 && s >= .69;
     root.classList.toggle("flat", !bookMode);
     fitBox.style.transform = bookMode ? "translate(-50%,-50%) translateX(" + (-tabRoom / 2 * s).toFixed(1) + "px) scale(" + s.toFixed(4) + ")" : "";
@@ -335,6 +402,12 @@
   var quick = false;
   function go(i) { if (i >= 0 && i < spreads.length) location.hash = spreads[i].slug; }
   document.addEventListener("click", function (ev) {
+    var f = ev.target.closest("[data-only]");
+    if (f) {
+      only = f.dataset.only;
+      var i = indexOf("to-try"); build(); measure(); lay(i);
+      var again = pages.querySelector('[data-only="' + only + '"]'); if (again) again.focus();
+    }
     var g = ev.target.closest("[data-go]"), p = ev.target.closest("button.photo");
     if (g) go(+g.dataset.go);
     if (p) openPhoto(p);
@@ -342,12 +415,18 @@
     if (ev.target === viewer || ev.target.id === "close") viewer.close();
   });
   document.addEventListener("keydown", function (ev) {
-    if (viewer.open || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    if (document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName) || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
     if (ev.key === "ArrowRight") { quick = true; go(at + 1); }
     if (ev.key === "ArrowLeft") { quick = true; go(at - 1); }
   });
   addEventListener("hashchange", function () { turnTo(indexOf(location.hash.slice(1)), quick); quick = false; pages.focus({ preventScroll: true }); });
   addEventListener("resize", size);
+
+  /* A photo saved minutes ago may not be on the website yet: ask GitHub for it directly */
+  document.addEventListener("error", function (ev) {
+    var i = ev.target, p = i.tagName === "IMG" && i.getAttribute("src");
+    if (p && D.repo && /^images\//.test(p)) i.src = "https://raw.githubusercontent.com/" + D.repo + "/main/" + p;
+  }, true);
 
   /* Photos lean towards the pointer; things on the table shift a little as you move */
   var fine = matchMedia("(hover: hover) and (pointer: fine)");
@@ -367,17 +446,37 @@
 
   /* ---------- start ---------- */
   function start() {
-    build(); size(); measure();
-    tabs.innerHTML = [{ id: "all", tab: "All", color: "#fbf3df", dark: true }].concat(D.sections).map(function (s) {
-      var c = s.color.replace("#", ""), lum = parseInt(c.slice(0, 2), 16) * .3 + parseInt(c.slice(2, 4), 16) * .59 + parseInt(c.slice(4, 6), 16) * .11;
-      return '<a href="#' + s.id + '" data-tab="' + s.id + '" style="--tab:' + s.color + ";--ink:" + (lum > 118 ? "#171445" : "#fff") + '"><span>' + esc(s.tab) + "</span></a>";
-    }).join("");
+    tidy(D); build(); size(); measure(); drawTabs();
     at = indexOf(location.hash.slice(1)); mark(at);
     var first = true;
     try { first = !sessionStorage.getItem("opened"); sessionStorage.setItem("opened", "1"); } catch (e) {}
-    if (at === 0 && first && bookMode && !calm.matches) intro(); else lay(at);
+    if (at === 0 && first && bookMode && !calm.matches && !/save=|[?&](url|text)=/.test(location.href)) intro(); else lay(at);
     root.classList.add("ready");
+    document.dispatchEvent(new Event("bookready"));
   }
+  function drawTabs() {
+    tabs.innerHTML = [{ id: "all", tab: "All", color: "#fbf3df" }, { id: "to-try", tab: "To try", color: "#ffe08a" }].concat(D.sections).map(function (s) {
+      var c = s.color.replace("#", ""), lum = parseInt(c.slice(0, 2), 16) * .3 + parseInt(c.slice(2, 4), 16) * .59 + parseInt(c.slice(4, 6), 16) * .11;
+      return '<a href="#' + s.id + '" data-tab="' + s.id + '" style="--tab:' + s.color + ";--ink:" + (lum > 118 ? "#171445" : "#fff") + '"><span>' + esc(s.tab) + "</span></a>";
+    }).join("");
+  }
+
+  /* What editor.js needs */
+  window.BOOK = {
+    data: function () { return D; }, tidy: tidy, esc: esc, section: section, site: site, ago: ago, onigiri: onigiri, half: half, fresh: fresh, waiting: waiting, calm: calm,
+    only: function () { return only; }, spread: function () { return spreads[at]; },
+    /* Show new content. to = the page to open, or nothing to stay put. */
+    update: function (d, to) {
+      if (running) running();
+      var here = spreads[at] && spreads[at].slug, id = (D.entries.filter(function (e) { return e.slug === here; })[0] || {}).id, moved;
+      D = window.SCRAPBOOK = tidy(d); build(); measure(); drawTabs();
+      moved = D.entries.filter(function (e) { return e.id === (to || id); })[0];
+      var next = moved ? moved.slug : to || here, i = indexOf(next);
+      if (to && i !== at && spreads[i].slug !== here) { at = Math.min(at, spreads.length - 1); if (location.hash.slice(1) === spreads[i].slug) { at = i; mark(i); lay(i); } else go(i); }
+      else { at = i; mark(i); lay(i); if (spreads[i].slug !== location.hash.slice(1) && location.hash) history.replaceState(null, "", "#" + spreads[i].slug); }
+    }
+  };
+
   var fonts = document.fonts ? Promise.all(["40px Dela", "20px Yusei", "500 18px ZenKaku"].map(function (f) { return document.fonts.load(f); })) : Promise.resolve();
   Promise.race([fonts, new Promise(function (r) { setTimeout(r, 1500); })]).then(start, start);
 })();

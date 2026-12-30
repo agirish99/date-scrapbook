@@ -6,6 +6,11 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#5a3823">
 <title>Our date book</title>
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://www.tiktok.com">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="images/icon-192.png">
+<link rel="apple-touch-icon" href="images/icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Date book">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -18,6 +23,7 @@
   <div id="fit"><div id="book">
     <nav id="tabs" aria-label="Sections"></nav>
     <main id="pages" tabindex="-1"></main>
+    <div id="tools"><button type="button" data-act="find" class="t1">Save an idea</button><button type="button" data-act="page" class="t2">Add a page</button></div>
   </div></div>
   <div id="light" aria-hidden="true"></div>
 </div>
@@ -26,8 +32,11 @@
   <p id="viewcap"></p>
   <div class="viewbtns"><button type="button" id="turnover">Turn over</button><button type="button" id="close">Put it back</button></div>
 </dialog>
+<dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+<div id="toast" role="status"></div>
 <noscript>This scrapbook needs JavaScript turned on to show its pages.</noscript>
 <script src="entries.js"></script>
 <script src="app.js"></script>
+<script src="editor.js"></script>
 </body>
 </html>
