@@ -2,12 +2,13 @@
    Changes are saved as commits to the GitHub repository, using a key that stays in this browser. */
 (function () {
   "use strict";
-  var B, esc, KEY = "date-scrapbook-key", ME = "date-scrapbook-me", memory = {};
+  var B, esc, R = window.READER, KEY = "date-scrapbook-key", AIKEY = "date-scrapbook-ai-key", ME = "date-scrapbook-me", memory = {};
   var API = "https://api.github.com/", BRANCH = "main";
   function keep(k, v) { try { if (v === undefined) return localStorage.getItem(k) || memory[k] || ""; if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} if (v === undefined) return memory[k] || ""; memory[k] = v; return v; }
   function repo() { return B.data().repo; }
   function today() { var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
   function newId(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function app(w) { var n = B.site(w.link); return n === "TikTok" ? "Watch on TikTok" : n === "Instagram" ? "Watch on Instagram" : n ? "Open on " + n : "Open the link"; }
   function safeLink(t) { var m = /https?:\/\/[^\s<>"']+/i.exec(t || ""); return m ? m[0] : ""; }
 
   /* ================= GitHub ================= */
@@ -150,32 +151,47 @@
   }
 
   /* ================= ideas ================= */
-  function findForm(w, shared) {
-    var isNew = !w.id, me = keep(ME), D = B.data(), fields =
-      field("Link", "link", w.link || "", { opt: 1, type: "url", attr: 'inputmode="url" placeholder="Paste from TikTok, Instagram or anywhere"' }) +
+  function sectionSelect(v, attr) { return "<select " + (attr || "") + '><option value="">Pick a section</option>' + B.data().sections.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === v ? " selected" : "") + ">" + esc(x.tab) + "</option>"; }).join("") + "</select>"; }
+  function finder(v) { return picks("Found by", "by", B.data().people.map(function (p) { return { id: p, label: esc(p) }; }), v); }
+  var OSM = '<p class="small">Addresses from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>';
+
+  /* One idea. msg = a line above the form, info = what was shared, so the caption can be read again */
+  function findForm(w, msg, info) {
+    var isNew = !w.id;
+    open(isNew ? "Save an idea" : "Edit idea", (msg ? '<p class="told">' + esc(msg) + "</p>" : "") +
       field("What is it?", "place", w.place || "", { attr: 'maxlength="80" placeholder="Name of the place or thing to do"' }) + sectionPicks(w.section || "") +
-      '<div class="two">' + field("Where", "where", w.where || "", { opt: 1, attr: 'maxlength="60"' }) + field("Why it looked good", "note", w.note || "", { opt: 1, attr: 'maxlength="160"' }) + "</div>" +
-      picks("Found by", "by", D.people.map(function (p) { return { id: p, label: esc(p) }; }), isNew ? me : w.by) +
-      (isNew ? "" : '<label class="tick"><input type="checkbox" name="done"' + (w.done ? " checked" : "") + "> We've done this one</label>");
-    open(isNew ? "Save an idea" : "Edit idea", fields + bottom("Save", isNew ? "" : '<button type="button" class="plain danger" data-del>Delete</button>'), "find");
-    var link = box.querySelector("[name=link]"), note = box.querySelector("[name=note]"), last = "";
-    async function look() {
-      var u = safeLink(link.value); if (!u || u === last) return; last = u;
-      if (!/tiktok\.com/i.test(u) || note.value) return;
-      try { var j = await fetch("https://www.tiktok.com/oembed?url=" + encodeURIComponent(u)).then(function (r) { if (!r.ok) throw 0; return r.json(); });
-        if (j.title && !note.value && safeLink(link.value) === u) { var t = j.title.replace(/#\S+/g, "").replace(/\s+/g, " ").trim(); note.value = t.length > 90 ? t.slice(0, 88).replace(/\s\S*$/, "") + "…" : t; } } catch (e) {}
+      field("Address", "address", w.address || "", { opt: 1, attr: 'maxlength="160"' }) + '<p class="small finding" role="status"></p>' +
+      '<div class="two">' + field("Suburb or area", "where", w.where || "", { opt: 1, attr: 'maxlength="60"' }) + field("Why it looked good", "note", w.note || "", { opt: 1, attr: 'maxlength="160"' }) + "</div>" +
+      field("Link to the video", "link", w.link || "", { opt: 1, type: "url", attr: 'inputmode="url" placeholder="Paste from TikTok, Instagram or anywhere"' }) +
+      (isNew ? '<details class="cap"' + (info && !info.caption ? " open" : "") + '><summary>Fill this in from a caption</summary><textarea rows="4" aria-label="Caption" placeholder="Paste the caption here"></textarea><button type="button" class="plain" data-readcap>Read it</button></details>' : "") +
+      finder(isNew ? keep(ME) : w.by) + (isNew ? "" : '<label class="tick"><input type="checkbox" name="done"' + (w.done ? " checked" : "") + "> We've done this one</label>") + OSM +
+      bottom("Save", isNew ? "" : '<button type="button" class="plain danger" data-del>Delete</button>'), "find");
+    var el = function (n) { return box.querySelector("[name=" + n + "]"); }, me = box.querySelector("form");
+    if (info) dirty = true;
+    if (!w.place) el("place").focus(); else { var h = box.querySelector("h2"); h.tabIndex = -1; h.focus(); }
+    if (isNew && w.place && info) {
+      var line = box.querySelector(".finding"); line.textContent = "Looking up the address";
+      R.locate(w).then(function (t) {
+        if (!me.isConnected) return;
+        var given = w.address;
+        if (t && t.address && el("address").value === (given || "")) el("address").value = t.address;
+        if (t && t.where && !el("where").value) el("where").value = t.where;
+        line.textContent = el("address").value ? "" : "Couldn't find a street address. You can add one, or leave it blank.";
+      });
     }
-    link.addEventListener("change", look); link.addEventListener("paste", function () { setTimeout(look, 0); });
-    if (w.link) look();
-    (w.link && !w.place ? box.querySelector("[name=place]") : isNew ? link : box.querySelector("[name=place]")).focus();
-    if (shared) dirty = true;
+    var rc = box.querySelector("[data-readcap]");
+    if (rc) rc.onclick = function () {
+      var t = box.querySelector(".cap textarea").value.trim(); if (!t) return box.querySelector(".cap textarea").focus();
+      var i = R.unpack(t); if (!i.caption) i.caption = t.slice(0, 5000);
+      i.link = safeLink(val("link")); readPost(i);
+    };
     form(function () {
-      var raw = val("link"), n = { section: val("section"), place: val("place"), where: val("where"), link: safeLink(raw), note: val("note"), by: val("by") };
-      if (!n.place) { box.querySelector("[name=place]").focus(); return err("Give it a name, so you know what it is later."); }
+      var raw = val("link"), n = { section: val("section"), place: val("place"), where: val("where"), address: val("address"), link: safeLink(raw), note: val("note"), by: val("by") };
+      if (!n.place) { el("place").focus(); return err("Give it a name, so you know what it is later."); }
       if (!n.section) return err("Pick a section.");
       if (raw && !n.link) return err("That link doesn't look right. It should start with https://");
       if (n.by) keep(ME, n.by);
-      var id = w.id || newId("f"), done = !isNew && box.querySelector("[name=done]").checked;
+      var id = w.id || newId("f"), done = !isNew && el("done").checked;
       save((isNew ? "Save idea: " : "Edit idea: ") + n.place, function (d) {
         var o = d.wishlist.filter(function (x) { return x.id === id; })[0];
         if (!o) d.wishlist.push(o = { id: id, added: w.added || today() });
@@ -185,11 +201,83 @@
     var del = box.querySelector("[data-del]");
     if (del) del.onclick = function () { if (confirm("Delete " + w.place + " from your ideas?")) save("Delete idea: " + w.place, function (d) { d.wishlist = d.wishlist.filter(function (x) { return x.id !== w.id; }); }, null, function (d) { B.update(d); say("Idea deleted."); }); };
   }
+
+  /* Several ideas from one post: untick, edit, save together */
+  function manyForm(list, info) {
+    var have = B.data().wishlist;
+    list.forEach(function (w) { w.twin = have.some(function (h) { return w.place && R.sameName(w.place, h.place) && R.sameName(h.place, w.place); }); });
+    open(list.length + " ideas in this post", '<p class="told">Check each one. Untick any you don\'t want.</p>' + list.map(function (w, i) {
+      var n = i + 1;
+      return '<fieldset class="idea"><legend class="vh">Idea ' + n + '</legend><div class="top"><input type="checkbox" data-k="on" aria-label="Save idea ' + n + '"' + (w.twin ? "" : " checked") + '><input data-k="place" aria-label="Name of idea ' + n + '" maxlength="80" placeholder="Name" value="' + esc(w.place) + '"></div>' +
+        (w.twin ? '<p class="small">Already on your list, so it\'s unticked.</p>' : "") + '<div class="rest">' + sectionSelect(w.section, 'data-k="section" aria-label="Section for idea ' + n + '"') + '<input data-k="where" aria-label="Suburb or area of idea ' + n + '" maxlength="60" placeholder="Suburb or area" value="' + esc(w.where) + '">' +
+        '<input data-k="address" class="wide1" aria-label="Address of idea ' + n + '" maxlength="160" placeholder="Looking up the address" value="' + esc(w.address) + '"><input data-k="note" class="wide1" aria-label="Why idea ' + n + ' looked good" maxlength="160" placeholder="Why it looked good" value="' + esc(w.note) + '"></div></fieldset>';
+    }).join("") + finder(keep(ME)) + (info.link ? '<p class="small">Each one keeps the link to the video.</p>' : "") + OSM + bottom("Save", ""), "many");
+    dirty = true;
+    var me = box.querySelector("form"), rows = [].slice.call(box.querySelectorAll(".idea")), at = function (r, k) { return r.querySelector('[data-k="' + k + '"]'); };
+    function count() { var n = rows.filter(function (r) { var on = at(r, "on").checked; r.classList.toggle("off", !on); return on; }).length; me.querySelector(".go").textContent = n ? "Save " + n + (n === 1 ? " idea" : " ideas") : "Save"; }
+    rows.forEach(function (r) { at(r, "on").onchange = count; }); count();
+    (async function () {
+      for (var i = 0; i < list.length; i++) {
+        var t = await R.locate(list[i]); if (!me.isConnected) return;
+        var a = at(rows[i], "address"), w = at(rows[i], "where"); a.placeholder = "Address, if you know it";
+        if (t && t.address && a.value === list[i].address) a.value = t.address;
+        if (t && t.where && (!w.value || w.value === list[i].where)) w.value = t.where;
+      }
+    })();
+    form(function () {
+      var by = val("by"), bad, n = rows.filter(function (r) { return at(r, "on").checked; }).map(function (r) {
+        var o = { id: newId("f"), added: today() }; ["section", "place", "where", "address", "note"].forEach(function (k) { o[k] = at(r, k).value.trim(); });
+        if (!bad && (!o.place || !o.section)) bad = at(r, o.place ? "section" : "place"); o.link = info.link || ""; o.by = by; return o;
+      });
+      if (!n.length) return err("Tick at least one idea to save.");
+      if (bad) { bad.focus(); return err("Each ticked idea needs a name and a section."); }
+      if (by) keep(ME, by);
+      save("Save " + n.length + " ideas", function (d) { d.wishlist = d.wishlist.filter(function (x) { return !n.some(function (y) { return y.id === x.id; }); }).concat(n.map(function (o) { return Object.assign({}, o); })); }, null, function (d) { B.update(d, "to-try"); say("Saved " + n.length + (n.length === 1 ? " idea." : " ideas.")); });
+    });
+  }
+
+  /* Read a shared post, then show what was found for checking */
+  async function readPost(info) {
+    if (!keep(AIKEY)) return askAI(info);
+    open("Reading the post", '<p class="reading" role="status">Finding the places in this post</p>' + (info.caption ? '<blockquote class="quote">' + esc(info.caption.length > 260 ? info.caption.slice(0, 260) + "…" : info.caption) + "</blockquote>" : "") + '<div class="row"><button type="button" class="plain" data-self>Type it in myself</button></div>', "find reading-now");
+    dirty = true;
+    var me = box.querySelector("form"); me.onsubmit = function (ev) { ev.preventDefault(); };
+    box.querySelector("[data-self]").onclick = function () { findForm({ link: info.link }, "", info); };
+    try {
+      var list = await R.read(keep(AIKEY), info, B.data().sections);
+      if (!me.isConnected || !box.open) return;
+      list = list.filter(function (w, i) { return w.place || i === 0; });
+      if (list.length > 1) return manyForm(list, info);
+      var w = Object.assign({}, list[0] || {}, { link: info.link });
+      findForm(w, w.place ? "Filled in from the caption. Check it before you save." : "The post doesn't say what this place is called. Add a name if you know it.", info);
+    } catch (e) {
+      if (!me.isConnected || !box.open) return;
+      if (e.kind === "key") return askAI(info, e.message + " It may have been deleted.");
+      if (!e.kind) console.error(e);
+      findForm({ link: info.link, place: info.place && info.place.address && !/^(melbourne|sydney)$/i.test(info.place.name) ? info.place.name : "", address: info.place && info.place.address || "" }, (e.kind ? e.message : "Couldn't read this post.") + " You can still fill it in yourself. The link is saved with it.", info);
+    }
+  }
+  function askAI(info, why) {
+    open("Let AI fill it in", (why ? '<p class="warn">' + esc(why) + "</p>" : "") + "<p>Google's Gemini can read the caption and fill in the name, section and address for you. It's free and needs a key, once per phone or computer.</p>" +
+      '<ol class="steps"><li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Open Google AI Studio</a> and sign in with a Google account.</li><li>Press <b>Create API key</b> and copy it. Don\'t add a payment card, and it stays free.</li><li>Paste it here.</li></ol>' +
+      '<input class="vh" name="username" autocomplete="username" value="gemini" tabindex="-1" aria-hidden="true"><label class="f"><span>Gemini key</span><input name="key" type="password" autocomplete="current-password" spellcheck="false"></label>' +
+      '<p class="small">It is kept in this browser and sent only to Google. On the free plan, Google can use the captions you send to improve its products, and people there may read them.</p>' + bottom("Use AI", '<button type="button" class="plain" data-self>Type it in myself</button>'), "key");
+    box.querySelector("[name=key]").focus();
+    box.querySelector("[data-self]").onclick = function () { findForm({ link: info.link }, "", info); };
+    form(async function () {
+      var k = val("key"), btn = box.querySelector(".go"); if (!k) return err("Paste the key first.");
+      btn.textContent = "Checking"; box.classList.add("busy");
+      try { await R.check(k); keep(AIKEY, k); box.classList.remove("busy"); readPost(info); }
+      catch (e) { box.classList.remove("busy"); btn.textContent = "Use AI"; err(e.message || "That didn't work. Try again."); }
+    });
+  }
+
   function findCard(w, drawn) {
-    var s = B.section(w.section), from = B.site(w.link), link = /^https?:\/\//i.test(w.link || "") ? w.link : "";
-    var meta = [w.where, w.added && "saved " + B.ago(w.added), w.by && "by " + w.by].filter(Boolean).join(", ");
-    open(drawn ? "Tonight's answer" : "Your idea", '<div class="slipcard" style="--tone:' + s.color + '"><p class="kindof">' + esc(s.tab) + '</p><p class="what">' + esc(w.place) + "</p>" + (meta ? "<p>" + esc(meta) + "</p>" : "") + (w.note ? '<p class="why">' + esc(w.note) + "</p>" : "") + "</div>" +
-      '<div class="stack">' + (link ? '<a class="go" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">' + (from ? "Open on " + esc(from) : "Open the link") + "</a>" : "") +
+    var s = B.section(w.section), link = /^https?:\/\//i.test(w.link || "") ? w.link : "";
+    var meta = [w.added && "Saved " + B.ago(w.added), w.by && "by " + w.by].filter(Boolean).join(" ");
+    open(drawn ? "Tonight's answer" : "Your idea", '<div class="slipcard" style="--tone:' + s.color + '"><p class="kindof">' + esc(s.tab) + '</p><p class="what">' + esc(w.place) + "</p>" + (w.address || w.where ? '<p class="addr">' + esc(w.address || w.where) + "</p>" : "") + (w.note ? '<p class="why">' + esc(w.note) + "</p>" : "") + (meta ? '<p class="small">' + esc(meta) + "</p>" : "") + "</div>" +
+      '<div class="stack">' + (link ? '<a class="go" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">' + esc(app(w)) + "</a>" : "") +
+      '<a class="go' + (link ? " pale" : "") + '" href="' + esc(R.mapLink(w)) + '" target="_blank" rel="noopener noreferrer">Open in Maps</a>' +
       (w.done ? "" : '<button type="button" class="go second" data-went>We went! Make a page</button>') + '<div class="row">' + (drawn ? '<button type="button" class="plain" data-redraw>Draw again</button>' : "") + '<button type="button" class="plain" data-editfind>Edit</button></div></div>', "card");
     var q = function (x) { return box.querySelector(x); };
     if (q("[data-went]")) q("[data-went]").onclick = function () { pageForm({ section: w.section, title: w.place, where: w.where, date: today() }, w); };
@@ -287,7 +375,7 @@
   function coverForm() {
     var D = B.data(), samples = D.entries.concat(D.wishlist).filter(function (x) { return x.sample; }).length;
     open("Names and title", field("Title", "title", D.title, { attr: 'maxlength="40"' }) + '<div class="two">' + D.people.map(function (p, i) { return field(i ? "And" : "Names", "person" + i, p, { attr: 'maxlength="24"' }); }).join("") + "</div>" +
-      (samples ? '<label class="tick"><input type="checkbox" name="clear"> Remove the ' + samples + " sample pages and ideas</label>" : "") + bottom("Save", keep(KEY) ? '<button type="button" class="plain" data-lock>Lock this device</button>' : ""), "find");
+      (samples ? '<label class="tick"><input type="checkbox" name="clear"> Remove the ' + samples + " sample pages and ideas</label>" : "") + bottom("Save", keep(KEY) || keep(AIKEY) ? '<button type="button" class="plain" data-lock>Lock this device</button>' : ""), "find");
     form(function () {
       var t = val("title"), names = D.people.map(function (p, i) { return val("person" + i) || p; }), clear = box.querySelector("[name=clear]"), wipe = clear && clear.checked;
       if (!t) return err("The book needs a title.");
@@ -297,7 +385,7 @@
         if (wipe) { d.entries = d.entries.filter(function (x) { return !x.sample; }); d.wishlist = d.wishlist.filter(function (x) { return !x.sample; }); }
       }, null, function (d) { B.update(d); say("Saved."); });
     });
-    var l = box.querySelector("[data-lock]"); if (l) l.onclick = function () { keep(KEY, ""); document.documentElement.classList.remove("unlocked"); close(true); say("This device can read the book but not change it."); };
+    var l = box.querySelector("[data-lock]"); if (l) l.onclick = function () { keep(KEY, ""); keep(AIKEY, ""); document.documentElement.classList.remove("unlocked"); close(true); say("Both keys are removed from this device. It can read the book but not change it."); };
   }
 
   /* ================= wiring ================= */
@@ -309,15 +397,21 @@
     if (a === "cover") coverForm();
     if (a === "draw") drawOne();
   }
-  function shared() {
-    var text = "", m = /[#&]save=([^&]*)/.exec(location.hash), q = new URLSearchParams(location.search);
-    if (m) { try { text = decodeURIComponent(m[1]); } catch (e) { text = m[1]; } }
-    else if (q.get("url") || q.get("text") || q.get("title")) text = [q.get("url"), q.get("text"), q.get("title")].filter(Boolean).join(" ");
+  function part(name) { var m = new RegExp("[#&]" + name + "=([^&]*)").exec(location.hash); if (!m) return ""; try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
+  async function shared() {
+    var q = new URLSearchParams(location.search), text = part("save"), page = part("page");
+    if (!text && (q.get("url") || q.get("text") || q.get("title"))) text = [q.get("url"), q.get("text"), q.get("title")].filter(Boolean).join(" ");
     if (!text) return;
     history.replaceState(null, "", location.pathname + "#to-try");
-    B.update(B.data(), "to-try");
-    var link = safeLink(text), rest = text.replace(link, "").trim();
-    findForm({ link: link, note: link ? rest.slice(0, 120) : "", place: link ? "" : rest.slice(0, 80) }, true);
+    B.update(B.data(), "to-try"); say("Opening the post");
+    await Promise.race([refresh(), new Promise(function (ok) { setTimeout(ok, 3000); })]);   /* so repeats are noticed */
+    toast.className = "";
+    if (box.open && dirty) return say("Finish or close what's open, then share the post again.", true);
+    var info = R.unpack(page), link = safeLink(text), was = link && B.data().wishlist.filter(function (w) { return w.link && (w.link === link || w.link === info.link); });
+    info.link = info.link || link;
+    if (was && was.length && !confirm("You've already saved " + was.map(function (w) { return w.place; }).join(", ") + " from this post. Add it again?")) return;
+    if (info.caption) readPost(info);
+    else findForm({ link: info.link }, link ? "This post's caption couldn't be read. Paste it below, or type the details." : "", info);
   }
   function start() {
     B = window.BOOK; esc = B.esc;
@@ -335,7 +429,7 @@
     addEventListener("beforeunload", function (ev) { if (dirty || saving) ev.preventDefault(); });
     addEventListener("hashchange", shared);
     document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
-    shared(); refresh();
+    if (/[#&]save=|[?&](url|text|title)=/.test(location.href)) shared(); else refresh();
   }
   if (window.BOOK && document.documentElement.classList.contains("ready")) start(); else document.addEventListener("bookready", start, { once: true });
 })();

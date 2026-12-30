@@ -23,22 +23,54 @@ Set up that way, a key can change files in this one repository and nothing else.
 
 ## Save something from TikTok or Instagram
 
-**The quick way on any phone:** copy the link in the app, open the scrapbook, press **Save an idea**, paste, name it, pick a section.
+Tap **Share** in the app, then **Date book**. The scrapbook opens with the name, address, section, a short note and the link filled in. Check it, then save. A "top 5" post gives you five ideas to tick or untick.
 
-**Straight from the share button on iPhone** (set up once in the Shortcuts app):
+### Set up the Date book button (iPhone)
 
-1. Make a new shortcut called **Date book**. In its details, turn on **Show in Share Sheet**, and let it receive **URLs** and **Text**.
-2. Add the action **URL Encode**, using **Shortcut Input**.
-3. Add the action **URL**. Type `https://agirish99.github.io/date-scrapbook/#save=` and put the **URL Encoded Text** variable right after the `=`.
-4. Add the action **Open URLs**.
+1. **On the Mac**, paste this into Terminal. It gets the shortcut signed by Apple, then opens it.
+   ```
+   cd ~/Projects/date-scrapbook/shortcut
+   shortcuts sign --mode anyone --input date-book-unsigned.shortcut --output ~/Desktop/"Date book.shortcut"
+   open ~/Desktop/"Date book.shortcut"
+   ```
+2. Press **Add Shortcut**. It appears on an iPhone with the same Apple Account, or AirDrop the file from the Desktop to the phone.
+3. **On the iPhone**, open TikTok or Instagram and share a post. Choose the option that opens the phone's own share menu, scroll down and tap **Date book**. To move it up, use **Edit Actions**.
+4. The first time, the phone asks if the shortcut may open these websites. Choose **Always Allow**.
 
-Then in TikTok or Instagram: share, choose the option that opens the phone's own share menu, and tap **Date book**.
+### Set up the AI (once per phone)
 
-**Straight from the share button on Android:** open the scrapbook in Chrome, choose **Install app** or **Add to Home screen**, then pick **Date book** when you share.
+The first shared post asks for a Gemini key. Follow the link to Google AI Studio, press **Create API key**, copy it and paste it in. Don't add a payment card, and it stays free. On the free plan Google can use the captions you send to improve its products.
+
+### When it can't fill something in
+
+- **No name:** some posts never say what the place is called. Type it if you know it.
+- **No address:** addresses come from OpenStreetMap, which doesn't have every place. It stays blank rather than guess. **Open in Maps** still searches by name.
+- **No caption:** open **Fill this in from a caption** and paste the caption there.
+
+TikTok and Instagram don't officially support reading captions like this. If they change their pages it can stop working, but the link is still saved.
+
+### Build the shortcut by hand, if the file doesn't work
+
+In the Shortcuts app make a shortcut called **Date book**, turn on **Show in Share Sheet**, and add these actions in order:
+
+1. **Get URLs from Input**, using Shortcut Input
+2. **Get Item from List**, First Item
+3. **Get Contents of URL**, using Item from List
+4. **Set Name** to `page.txt`, with **Don't Include File Extension** on
+5. **Get Text from Input**
+6. **Match Text**, with this pattern:
+   ```
+   <meta[^>]*og:(?:url|description)[^>]*>|"poi":\{[^}]*\}|"suggestedWords":\[[^\]]*\]|"desc":"[^"\\]*(?:\\.[^"\\]*)*"
+   ```
+7. **Combine Text** with New Lines
+8. **URL Encode** the Item from List
+9. **URL Encode** the Combined Text
+10. **Open URLs**: `https://agirish99.github.io/date-scrapbook/#save=` then the first encoded text, then `&page=` then the second
 
 ## Use the list
 
 - **To try** shows everything you've saved. Filter it by section.
+- Tap an idea to watch the original video, open it in Maps, or edit it.
 - **Draw one** picks for you.
 - **We went! Make a page** turns an idea into a scrapbook page and ticks it off.
 - The opening page shows a different untried idea each time you open the book.
@@ -74,4 +106,5 @@ Keep home addresses, bookings and anything private out of it.
 - Fonts: Dela Gothic One, Yusei Magic and Zen Kaku Gothic New, under the SIL Open Font License. Licences are in `fonts`.
 - Sample photos: Start Bootstrap and Tabler (MIT-licensed projects). Food stickers are cut out of photos from those two and from Public Domain Recipes.
 - The table, cup, bowl, camera, tape and pen were made for this site.
-- No tracking. The website contacts GitHub to load and save, and TikTok only when you paste a TikTok link, to fetch its caption.
+- Addresses: © OpenStreetMap contributors.
+- No tracking. The website contacts GitHub to load and save. When you save a shared post it also contacts Google's Gemini, to read the caption, and OpenStreetMap, to find the address.

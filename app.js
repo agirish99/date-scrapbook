@@ -450,7 +450,7 @@
     at = indexOf(location.hash.slice(1)); mark(at);
     var first = true;
     try { first = !sessionStorage.getItem("opened"); sessionStorage.setItem("opened", "1"); } catch (e) {}
-    if (at === 0 && first && bookMode && !calm.matches && !/save=|[?&](url|text)=/.test(location.href)) intro(); else lay(at);
+    if (at === 0 && first && bookMode && !calm.matches && !/save=|page=|[?&](url|text)=/.test(location.href)) intro(); else lay(at);
     root.classList.add("ready");
     document.dispatchEvent(new Event("bookready"));
   }
