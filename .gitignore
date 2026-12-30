@@ -1,0 +1,6 @@
+# Original photos stay on this computer and are never uploaded
+photos/
+*.HEIC
+*.heic
+.DS_Store
+_to_delete/

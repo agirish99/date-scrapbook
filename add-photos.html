@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Get photos ready</title>
+<style>
+@font-face{font-family:Dela;src:url(fonts/dela-gothic.woff2)}@font-face{font-family:ZenKaku;font-weight:500;src:url(fonts/zen-kaku-500.woff2)}
+body{margin:0;background:#fdfbf6;color:#171445;font:500 18px/1.6 ZenKaku,system-ui,sans-serif;padding:40px 20px}main{max-width:680px;margin:auto}
+h1{font:400 40px/1.1 Dela,sans-serif;margin:0 0 12px}label{display:block;border:3px dashed #171445;border-radius:12px;padding:40px 20px;text-align:center;cursor:pointer;margin:24px 0}label:hover,label.on{background:#ffe9b8}
+input{position:absolute;opacity:0}input:focus-visible+span{outline:3px solid #ed6f25;outline-offset:6px}li{display:grid;grid-template-columns:110px 1fr;gap:16px;align-items:center;margin:0 0 18px}ul{list-style:none;padding:0}img{width:110px;height:84px;object-fit:cover}
+code{display:block;background:#efe8d8;padding:8px 10px;font-size:14px;overflow-wrap:anywhere}a{color:#171445;font-weight:700}
+</style></head><body><main>
+<h1>Get photos ready</h1>
+<p>Makes smaller copies, at most 1600 pixels, with location and camera details removed. Your originals are not changed and nothing leaves this computer.</p>
+<label><input type="file" accept="image/*" multiple><span>Choose photos, or drop them here</span></label>
+<p id="say" role="status"></p><ul></ul>
+<script>
+var input=document.querySelector("input"),box=document.querySelector("label"),out=document.querySelector("ul"),say=document.getElementById("say");
+async function add(files){var bad=[];
+  for(var f of files){try{
+    var u=URL.createObjectURL(f),i=new Image();i.src=u;await i.decode();
+    var k=Math.min(1,1600/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement("canvas");c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);
+    var x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);
+    var b=await new Promise(function(r){c.toBlob(r,"image/jpeg",.8)}),n=f.name.replace(/\.[^.]+$/,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"photo",h=URL.createObjectURL(b);
+    var li=document.createElement("li"),t=document.createElement("img"),d=document.createElement("div"),a=document.createElement("a"),q=document.createElement("code");
+    t.src=h;t.alt="";a.href=h;a.download=n+".jpg";a.textContent="Save "+n+".jpg ("+Math.round(b.size/1024)+" KB)";q.textContent='{ src: "images/'+n+'.jpg", alt: "what the photo shows", caption: "" },';
+    d.append(a,q);li.append(t,d);out.append(li);
+  }catch(e){bad.push(f.name)}}
+  say.textContent=bad.length?"Could not open "+bad.join(", ")+". If it is an iPhone HEIC photo, open this page in Safari.":"Save each photo into the images folder, then paste its line into entries.js.";
+}
+input.onchange=function(){add(input.files);input.value=""};
+["dragover","dragleave","drop"].forEach(function(t){box.addEventListener(t,function(e){e.preventDefault();box.classList.toggle("on",t==="dragover");if(t==="drop")add(e.dataTransfer.files)})});
+</script></main></body></html>

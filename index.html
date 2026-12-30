@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#5a3823">
+<title>Our date book</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="world">
+  <div id="table" aria-hidden="true">
+    <img class="prop latte" src="images/table/latte.webp" alt=""><img class="prop matcha" src="images/table/matcha.webp" alt="">
+    <img class="prop camera" src="images/table/camera.webp" alt=""><img class="prop tapes" src="images/table/tapes.webp" alt="">
+    <img class="prop pen" src="images/table/pen.webp" alt="">
+  </div>
+  <div id="fit"><div id="book">
+    <nav id="tabs" aria-label="Sections"></nav>
+    <main id="pages" tabindex="-1"></main>
+  </div></div>
+  <div id="light" aria-hidden="true"></div>
+</div>
+<dialog id="viewer" aria-label="Photo">
+  <button type="button" id="card" aria-label="Turn the photo over"><span class="face front"><img alt=""></span><span class="face back"><span></span></span></button>
+  <p id="viewcap"></p>
+  <div class="viewbtns"><button type="button" id="turnover">Turn over</button><button type="button" id="close">Put it back</button></div>
+</dialog>
+<noscript>This scrapbook needs JavaScript turned on to show its pages.</noscript>
+<script src="entries.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
